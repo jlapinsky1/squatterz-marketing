@@ -22,10 +22,10 @@ export default function CommercialNav() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-8">
-          <Link to="/#services" className="text-sm text-white/60 hover:text-white transition-colors">Services</Link>
+          <a href="/#services" className="text-sm text-white/60 hover:text-white transition-colors">Services</a>
           <Link to="/commercial/illegal-dumping-removal" className="text-sm text-white/60 hover:text-white transition-colors">Illegal Dumping</Link>
-          <Link to="/#portal" className="text-sm text-white/60 hover:text-white transition-colors">Client Portal</Link>
-          <Link to="/#faq" className="text-sm text-white/60 hover:text-white transition-colors">FAQ</Link>
+          <a href="/#portal" className="text-sm text-white/60 hover:text-white transition-colors">Client Portal</a>
+          <a href="/#faq" className="text-sm text-white/60 hover:text-white transition-colors">FAQ</a>
         </nav>
 
         <div className="hidden md:flex items-center gap-3">
