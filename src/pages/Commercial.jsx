@@ -280,7 +280,7 @@ export default function Commercial() {
                 <button
                   onClick={() => {
                     trackEvent("commercial_onboarding_start", { location: "hero" });
-                    window.location.href = "https://myrivet.io/signup";
+                    window.location.href = "/portal/start";
                   }}
                   className="bg-[#22c55e] hover:bg-[#16a34a] active:scale-[0.98] text-black font-bold text-base px-8 py-4 rounded-full flex items-center justify-center gap-2 transition-all"
                 >
@@ -569,7 +569,7 @@ export default function Commercial() {
             <button
               onClick={() => {
                 trackEvent("commercial_onboarding_start", { location: "final_cta" });
-                window.location.href = "https://myrivet.io/signup";
+                window.location.href = "/portal/start";
               }}
               className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-base px-8 py-4 rounded-full flex items-center justify-center gap-2 transition-all"
             >

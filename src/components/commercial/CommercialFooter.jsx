@@ -80,7 +80,7 @@ export default function CommercialFooter() {
                 <button
                   onClick={() => {
                     trackEvent("commercial_onboarding_start", { location: "footer" });
-                    window.location.href = "https://myrivet.io/signup";
+                    window.location.href = "/portal/start";
                   }}
                   className="text-xs text-white/45 hover:text-white/80 transition-colors"
                 >

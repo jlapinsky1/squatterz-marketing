@@ -127,7 +127,7 @@ export default function BulkTrashRemoval() {
             <button
               onClick={() => {
                 trackEvent("commercial_onboarding_start", { location: "bulk_hero" });
-                window.location.href = "https://myrivet.io/signup";
+                window.location.href = "/portal/start";
               }}
               className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-6 py-3 rounded-full transition-colors flex items-center gap-2"
             >
@@ -219,7 +219,7 @@ export default function BulkTrashRemoval() {
               <button
                 onClick={() => {
                   trackEvent("commercial_onboarding_start", { location: "bulk_cta" });
-                  window.location.href = "https://myrivet.io/signup";
+                  window.location.href = "/portal/start";
                 }}
                 className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-8 py-3.5 rounded-full transition-colors"
               >

@@ -177,14 +177,14 @@ export default function ClientPortalPage() {
             <button
               onClick={() => {
                 trackEvent("commercial_onboarding_start", { location: "portal_page_hero" });
-                window.location.href = "https://myrivet.io/signup";
+                window.location.href = "/portal/start";
               }}
               className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-6 py-3 rounded-full transition-colors flex items-center gap-2"
             >
               Request an Estimate <ArrowRight className="w-4 h-4" />
             </button>
             <button
-              onClick={() => window.location.href = "https://myrivet.io/login"}
+              onClick={() => window.location.href = "/portal/login"}
               className="border border-white/15 hover:border-white/30 text-white font-bold text-sm px-6 py-3 rounded-full transition-colors"
             >
               Client Login
@@ -310,7 +310,7 @@ export default function ClientPortalPage() {
             <button
               onClick={() => {
                 trackEvent("commercial_onboarding_start", { location: "portal_page_onboarding" });
-                window.location.href = "https://myrivet.io/signup";
+                window.location.href = "/portal/start";
               }}
               className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-8 py-3.5 rounded-full transition-colors"
             >
@@ -343,14 +343,14 @@ export default function ClientPortalPage() {
               <button
                 onClick={() => {
                   trackEvent("commercial_onboarding_start", { location: "portal_page_cta" });
-                  window.location.href = "https://myrivet.io/signup";
+                  window.location.href = "/portal/start";
                 }}
                 className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-8 py-3.5 rounded-full transition-colors"
               >
                 Request an Estimate
               </button>
               <button
-                onClick={() => window.location.href = "https://myrivet.io/login"}
+                onClick={() => window.location.href = "/portal/login"}
                 className="border border-white/20 hover:border-white/35 text-white font-bold text-sm px-8 py-3.5 rounded-full transition-colors"
               >
                 Client Login

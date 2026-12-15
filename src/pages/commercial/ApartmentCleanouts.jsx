@@ -153,7 +153,7 @@ export default function ApartmentCleanouts() {
             <button
               onClick={() => {
                 trackEvent("commercial_onboarding_start", { location: "apt_hero" });
-                window.location.href = "https://myrivet.io/signup";
+                window.location.href = "/portal/start";
               }}
               className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-6 py-3 rounded-full transition-colors flex items-center gap-2"
             >
@@ -268,7 +268,7 @@ export default function ApartmentCleanouts() {
               <button
                 onClick={() => {
                   trackEvent("commercial_onboarding_start", { location: "apt_cta" });
-                  window.location.href = "https://myrivet.io/signup";
+                  window.location.href = "/portal/start";
                 }}
                 className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-8 py-3.5 rounded-full transition-colors"
               >

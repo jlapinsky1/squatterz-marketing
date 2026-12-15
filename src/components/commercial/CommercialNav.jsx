@@ -38,7 +38,7 @@ export default function CommercialNav() {
             <span className="font-medium">(770) 628-2877</span>
           </a>
           <button
-            onClick={() => window.location.href = "https://myrivet.io/login"}
+            onClick={() => window.location.href = "/portal/login"}
             className="border border-white/15 hover:border-white/30 text-white font-bold text-sm px-5 py-2.5 rounded-full transition-colors"
           >
             Client Login
@@ -46,7 +46,7 @@ export default function CommercialNav() {
           <button
             onClick={() => {
               trackEvent("commercial_onboarding_start", { location: "nav" });
-              window.location.href = "https://myrivet.io/signup";
+              window.location.href = "/portal/start";
             }}
             className="bg-[#22c55e] hover:bg-[#16a34a] text-black font-bold text-sm px-5 py-2.5 rounded-full transition-colors"
           >
@@ -56,7 +56,7 @@ export default function CommercialNav() {
 
         <div className="md:hidden flex items-center gap-2">
           <button
-            onClick={() => window.location.href = "https://myrivet.io/login"}
+            onClick={() => window.location.href = "/portal/login"}
             className="border border-white/15 text-white font-bold text-xs px-3 py-2 rounded-full"
           >
             Login
@@ -64,7 +64,7 @@ export default function CommercialNav() {
           <button
             onClick={() => {
               trackEvent("commercial_onboarding_start", { location: "nav_mobile" });
-              window.location.href = "https://myrivet.io/signup";
+              window.location.href = "/portal/start";
             }}
             className="bg-[#22c55e] text-black font-bold text-xs px-4 py-2 rounded-full"
           >
