@@ -59,9 +59,12 @@ export default function ClientPortal() {
     : view.name;
 
   async function handleSignOut() {
+    sessionStorage.removeItem("squatterz_support_portal");
     await supabase.auth.signOut();
     navigate("/portal/login");
   }
+
+  const supportClient = sessionStorage.getItem("squatterz_support_portal");
 
   return (
     <div className="min-h-screen bg-[#0a0f0d] text-white font-sans antialiased">
@@ -143,6 +146,12 @@ export default function ClientPortal() {
           </div>
         )}
       </header>
+
+      {supportClient && (
+        <div className="bg-[#22c55e]/10 border-b border-[#22c55e]/20 text-sm text-[#bbf7d0] text-center px-4 py-2">
+          You are in {supportClient}&apos;s portal to troubleshoot. Sign out when you are done, then sign back into admin.
+        </div>
+      )}
 
       <main className="max-w-7xl mx-auto px-4 md:px-6 py-8 md:py-10">
         {view.name === "dashboard" && <Dashboard go={go} />}
