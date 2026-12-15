@@ -60,6 +60,7 @@ export default async function handler(req) {
             phone: client.phone,
             ...where,
             description,
+            accessNotes,
           });
           return jsonResponse({ jobId: existingJob.id, alreadySubmitted: true }, 200);
         }
@@ -151,6 +152,7 @@ export default async function handler(req) {
       phone: client.phone,
       ...where,
       description,
+      accessNotes,
       preferredDate,
     });
 

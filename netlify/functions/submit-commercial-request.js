@@ -130,6 +130,7 @@ export default async function handler(req) {
         zip: propZip,
         fullAddress: address,
         description,
+        accessNotes: jobAccessNotes,
         preferredDate: jobDate,
       });
       return jsonResponse({
@@ -324,6 +325,7 @@ export default async function handler(req) {
         zip: propZip,
         fullAddress: address,
         description,
+        accessNotes: jobAccessNotes,
         preferredDate: jobDate,
       });
       return jsonResponse({

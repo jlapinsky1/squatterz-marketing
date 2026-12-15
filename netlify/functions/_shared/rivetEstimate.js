@@ -2,10 +2,47 @@ import { workflowLog } from './workflowLog.js';
 
 /**
  * The Squatterz form is the Rivet embed for one business slug.
- * Submission opens a Rivet upload session and booking, then scores it,
- * the same calls the hosted form makes. The portal account stays here.
- * A Rivet failure does not undo the Squatterz job.
+ * Submission opens a Rivet upload session and booking, then runs the
+ * junk-removal estimate. It does not run the handyman estimator.
+ * The portal account stays here. A Rivet failure does not undo the Squatterz job.
  */
+
+const ITEM_WORDS = [
+  'sleeper sofa', 'sofa bed', 'hide-a-bed', 'couch', 'sofa',
+  'refrigerator', 'fridge', 'washer', 'dryer', 'dishwasher', 'oven', 'stove',
+  'mattress', 'piano', 'hot tub', 'safe', 'pool table', 'treadmill',
+];
+
+const QUANTITY_RULES = [
+  [/apartment|unit cleanout|eviction|turnover|whole house|full cleanout/, 'Whole house / cleanout'],
+  [/multiple room|bulk trash|illegal dump/, 'Multiple rooms'],
+  [/dumpster|room worth/, 'A room worth of stuff'],
+  [/furniture|appliance|couch|sofa|single item/, 'A few items (1-5)'],
+];
+
+export function junkBookingFields({ service, description, accessNotes }) {
+  const text = [service, description, accessNotes].filter(Boolean).join(' ');
+  const lower = text.toLowerCase();
+  let accessType = null;
+  if (/curbside|already outside|driveway/.test(lower)) accessType = 'curbside';
+  else if (/garage/.test(lower)) accessType = 'garage';
+  else if (/basement/.test(lower)) accessType = 'basement';
+  else if (/upstairs|second floor|2nd floor/.test(lower)) accessType = 'upstairs';
+  else if (/first floor|inside/.test(lower)) accessType = 'first_floor';
+
+  let stairs = null;
+  if (/no stairs|no stair/.test(lower)) stairs = 'none';
+  else if (/multiple flight|two flight|2 flights|several flight/.test(lower)) stairs = 'multiple';
+  else if (/one flight|flight of stairs|\bstairs\b|\bstair\b|upstairs|basement/.test(lower)) stairs = 'one_flight';
+
+  let elevator = null;
+  if (/no elevator/.test(lower)) elevator = 'no';
+  else if (/elevator/.test(lower)) elevator = 'yes';
+
+  const quantity = (QUANTITY_RULES.find(([pattern]) => pattern.test(lower)) || [])[1] || null;
+  const detectedItems = ITEM_WORDS.filter((word) => lower.includes(word)).map((item) => ({ item }));
+  return { quantity, accessType, stairs, elevator, detectedItems };
+}
 export async function requestRivetEstimate(fields) {
   const common = {
     workflow: 'request',
@@ -48,6 +85,7 @@ export async function requestRivetEstimate(fields) {
       return;
     }
 
+    const junk = junkBookingFields(fields);
     const bookingRes = await fetch(`${base}/api/create-booking`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -65,6 +103,11 @@ export async function requestRivetEstimate(fields) {
         fullAddress: fields.fullAddress || `${fields.street}, ${fields.city} ${zip}`,
         description: fields.description || null,
         preferredDate: fields.preferredDate || null,
+        quantity: junk.quantity,
+        accessType: junk.accessType,
+        stairs: junk.stairs,
+        elevator: junk.elevator,
+        detectedItems: junk.detectedItems,
         skipCustomerEmail: true,
       }),
     });
@@ -78,12 +121,27 @@ export async function requestRivetEstimate(fields) {
       return;
     }
 
-    if (booking.businessId) {
-      await fetch(`${base}/api/process-handyman-booking`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingId: booking.bookingId, businessId: booking.businessId }),
-      }).catch(() => {});
+    if (!booking.businessId) {
+      await workflowLog({
+        ...common,
+        outcome: 'failed',
+        error: 'The booking was stored and Rivet did not return the junk-removal account.',
+      });
+      return;
+    }
+    const scoredRes = await fetch(`${base}/api/process-junk-booking`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bookingId: booking.bookingId, businessId: booking.businessId }),
+    });
+    const scored = await scoredRes.json().catch(() => ({}));
+    if (!scoredRes.ok || scored.engine !== 'junk_removal') {
+      await workflowLog({
+        ...common,
+        outcome: 'failed',
+        error: scored.error || `Junk estimate ${scoredRes.status}`,
+      });
+      return;
     }
     await workflowLog({ ...common, outcome: 'ok' });
   } catch (err) {
