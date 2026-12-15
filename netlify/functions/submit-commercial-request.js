@@ -7,6 +7,7 @@ import {
 } from './_shared/supabase.js';
 import { sendCommercialJobEmails, linkUploadSessionPhotos, ensureCommercialClient } from './_shared/commercialRequest.js';
 import { workflowLog, logEmailSteps } from './_shared/workflowLog.js';
+import { requestRivetEstimate } from './_shared/rivetEstimate.js';
 import { businessNameForUser, mailDisplayName } from './_shared/contractorMail.js';
 
 function buildPropertyNotes({ propType, propUnits, propNotes }) {
@@ -113,6 +114,23 @@ export default async function handler(req) {
         workflow: 'request', step: 'job_stored', outcome: 'ok',
         userId: client?.user_id, clientId: client?.id, email: normalizedEmail,
         jobId: existingJob.id, propertyId: existingJob.property_id,
+      });
+      await requestRivetEstimate({
+        userId: client?.user_id,
+        email: normalizedEmail,
+        clientId: client?.id,
+        jobId: existingJob.id,
+        propertyId: existingJob.property_id,
+        idempotencyKey,
+        name,
+        phone,
+        street: propStreet,
+        city: propCity,
+        state: propState,
+        zip: propZip,
+        fullAddress: address,
+        description,
+        preferredDate: jobDate,
       });
       return jsonResponse({
         success: true,
@@ -290,6 +308,23 @@ export default async function handler(req) {
       await workflowLog({
         workflow: 'request', step: 'job_stored', outcome: 'ok',
         userId: user.id, email: normalizedEmail, clientId, propertyId, jobId,
+      });
+      await requestRivetEstimate({
+        userId: user.id,
+        email: normalizedEmail,
+        clientId,
+        jobId,
+        propertyId,
+        idempotencyKey,
+        name,
+        phone,
+        street: propStreet,
+        city: propCity,
+        state: propState,
+        zip: propZip,
+        fullAddress: address,
+        description,
+        preferredDate: jobDate,
       });
       return jsonResponse({
         success: true,

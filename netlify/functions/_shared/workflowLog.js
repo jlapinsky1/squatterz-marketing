@@ -42,7 +42,7 @@ export function workflowLog(fields) {
 
 export function logEmailSteps({ userId, email, clientId, jobId, result }) {
   const mailed = result || {};
-  return Promise.all([
+  const steps = [
     workflowLog({
       workflow: 'request',
       step: 'request_emailed',
@@ -63,5 +63,18 @@ export function logEmailSteps({ userId, email, clientId, jobId, result }) {
       jobId,
       error: mailed.adminSent ? null : (mailed.adminError || mailed.error || 'Admin alert was not sent'),
     }),
-  ]);
+  ];
+  if (Object.prototype.hasOwnProperty.call(mailed, 'accountSent')) {
+    steps.push(workflowLog({
+      workflow: 'request',
+      step: 'account_emailed',
+      outcome: mailed.accountSent ? 'ok' : 'failed',
+      userId,
+      email,
+      clientId,
+      jobId,
+      error: mailed.accountSent ? null : (mailed.accountError || mailed.error || 'Account email was not sent'),
+    }));
+  }
+  return Promise.all(steps);
 }

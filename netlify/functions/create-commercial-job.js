@@ -4,6 +4,7 @@ import {
 } from './_shared/supabase.js';
 import { linkUploadSessionPhotos } from './_shared/commercialRequest.js';
 import { workflowLog, logEmailSteps } from './_shared/workflowLog.js';
+import { addressParts, requestRivetEstimate } from './_shared/rivetEstimate.js';
 import { businessNameForUser, contractorFrom, escapeHtml, mailDisplayName } from './_shared/contractorMail.js';
 
 export default async function handler(req) {
@@ -35,7 +36,7 @@ export default async function handler(req) {
       if (existingJob) {
         const { data: ownedProperty } = await supabase
           .from('properties')
-          .select('id')
+          .select('id, address')
           .eq('id', existingJob.property_id)
           .eq('client_id', client.id)
           .maybeSingle();
@@ -47,6 +48,19 @@ export default async function handler(req) {
             propertyId: existingJob.property_id,
           });
           followupLogged = true;
+          const where = addressParts(ownedProperty.address);
+          await requestRivetEstimate({
+            userId: user.id,
+            email: user.email,
+            clientId: client.id,
+            jobId: existingJob.id,
+            propertyId: existingJob.property_id,
+            idempotencyKey,
+            name: client.contact_name,
+            phone: client.phone,
+            ...where,
+            description,
+          });
           return jsonResponse({ jobId: existingJob.id, alreadySubmitted: true }, 200);
         }
       }
@@ -124,6 +138,21 @@ export default async function handler(req) {
     if (isDraft) {
       return jsonResponse({ jobId: job.id }, 201);
     }
+
+    const where = addressParts(property.address);
+    await requestRivetEstimate({
+      userId: user.id,
+      email: user.email,
+      clientId: client.id,
+      jobId: job.id,
+      propertyId,
+      idempotencyKey: idempotencyKey || job.id,
+      name: client.contact_name,
+      phone: client.phone,
+      ...where,
+      description,
+      preferredDate,
+    });
 
     // --- Emails (both awaited so they complete before function exits) ---
     const resendKey = process.env.RESEND_API_KEY;

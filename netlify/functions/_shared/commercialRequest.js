@@ -95,6 +95,40 @@ export async function sendCommercialJobEmails({
     return { ok: true, error: null };
   }
 
+  let accountResult = null;
+  if (isNewAccount) {
+    accountResult = { ok: false, error: 'Client email is missing' };
+    if (clientEmail) {
+      try {
+        accountResult = await postEmail({
+          from,
+          to: [clientEmail],
+          subject: 'Your Squatterz portal is ready',
+          html: `
+            <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;background:#0a0f0d;color:#fff;border-radius:12px;">
+              <div style="text-align:center;margin-bottom:24px;">
+                <span style="font-size:20px;font-weight:900;">${safeName}</span>
+              </div>
+              <h1 style="font-size:20px;font-weight:900;margin:0 0 12px;text-align:center;">Your portal is ready</h1>
+              <p style="color:rgba(255,255,255,0.55);font-size:14px;line-height:1.6;margin:0 0 24px;text-align:center;">
+                Hi ${firstName},<br><br>
+                Your portal account is created. Sign in with this email to see your jobs.
+              </p>
+              <div style="text-align:center;">
+                <a href="${siteUrl}/portal/login"
+                   style="display:inline-block;background:#22c55e;color:#000;font-weight:700;font-size:14px;padding:14px 28px;border-radius:100px;text-decoration:none;">
+                  Sign in &rarr;
+                </a>
+              </div>
+            </div>
+          `,
+        });
+      } catch (err) {
+        accountResult = { ok: false, error: err?.message || 'Account email failed' };
+      }
+    }
+  }
+
   let clientResult = { ok: false, error: 'Client email is missing' };
   if (clientEmail) {
     try {
@@ -175,6 +209,9 @@ export async function sendCommercialJobEmails({
     adminSent: adminResult.ok,
     clientError: clientResult.error,
     adminError: adminResult.error,
+    ...(accountResult
+      ? { accountSent: accountResult.ok, accountError: accountResult.error }
+      : {}),
   };
 }
 
