@@ -31,13 +31,17 @@ describe('admin-clients', () => {
         }),
       })),
       auth: {
+        verifyOtp: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'access-1', refresh_token: 'refresh-1' } },
+          error: null,
+        }),
         admin: {
           getUserById: vi.fn().mockResolvedValue({
             data: { user: { id: 'user-1', email: 'client@example.com' } },
             error: null,
           }),
           generateLink: vi.fn().mockResolvedValue({
-            data: { properties: { action_link: 'https://example.supabase.co/auth/v1/verify?token=abc' } },
+            data: { properties: { hashed_token: 'hash-1', verification_type: 'magiclink' } },
             error: null,
           }),
           listUsers: vi.fn(),
@@ -63,13 +67,12 @@ describe('admin-clients', () => {
   it('returns a one-time portal token for a client', async () => {
     const res = await handler(makeReq('POST', { clientId: '11111111-1111-1111-1111-111111111111' }));
     expect(res.status).toBe(200);
-    expect(res.body.actionLink).toContain('/auth/v1/verify');
+    expect(res.body.accessToken).toBe('access-1');
+    expect(res.body.refreshToken).toBe('refresh-1');
     expect(res.body.email).toBe('client@example.com');
-    const site = (process.env.URL || 'https://gosquatterz.com').replace(/\/$/, '');
-    expect(supabaseMock.auth.admin.generateLink).toHaveBeenCalledWith({
-      type: 'magiclink',
-      email: 'client@example.com',
-      options: { redirectTo: `${site}/portal` },
+    expect(supabaseMock.auth.verifyOtp).toHaveBeenCalledWith({
+      token_hash: 'hash-1',
+      type: 'email',
     });
   });
 });

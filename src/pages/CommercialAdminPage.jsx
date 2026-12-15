@@ -78,9 +78,17 @@ export default function CommercialAdminPage() {
         method: 'POST',
         body: JSON.stringify({ clientId: client.id }),
       });
-      if (!body.actionLink) throw new Error('Could not open that portal.');
+      if (!body.accessToken || !body.refreshToken) throw new Error('Could not open that portal.');
+      await supabase.auth.signOut({ scope: 'local' });
+      const { error } = await supabase.auth.setSession({
+        access_token: body.accessToken,
+        refresh_token: body.refreshToken,
+      });
+      if (error) throw error;
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Could not open that portal.');
       sessionStorage.setItem(SUPPORT_FLAG, clientLabel(client));
-      window.location.assign(body.actionLink);
+      window.location.assign('/portal');
     } catch (e) {
       sessionStorage.removeItem(SUPPORT_FLAG);
       setActionError(e?.message || 'Could not open that portal.');

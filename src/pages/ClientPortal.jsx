@@ -31,15 +31,16 @@ export default function ClientPortal() {
 
   useEffect(() => {
     if (!supabase) { navigate("/portal/login"); return; }
-    supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) { navigate("/portal/login"); return; }
-      setSession(data.session);
-    });
+    let cancelled = false;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      if (cancelled) return;
       if (s) setSession(s);
-      else if (event === "SIGNED_OUT") navigate("/portal/login");
+      else if (event === "INITIAL_SESSION" || event === "SIGNED_OUT") navigate("/portal/login");
     });
-    return () => subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
   }, [navigate]);
 
   if (session === undefined) {

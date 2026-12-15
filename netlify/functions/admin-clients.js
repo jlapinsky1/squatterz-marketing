@@ -84,17 +84,26 @@ export default async function handler(req) {
     const email = String(userResult?.user?.email || '').trim().toLowerCase();
     if (!email) return errorResponse('That portal has no login.', 404);
 
-    const siteUrl = (process.env.URL || 'https://gosquatterz.com').replace(/\/$/, '');
     const link = await supabase.auth.admin.generateLink({
       type: 'magiclink',
       email,
-      options: { redirectTo: `${siteUrl}/portal` },
     });
-    const actionLink = link?.data?.properties?.action_link;
-    if (link?.error || !actionLink) return errorResponse('Could not open that portal.', 500);
+    const hashedToken = link?.data?.properties?.hashed_token;
+    const verificationType = link?.data?.properties?.verification_type;
+    const otpType = verificationType === 'magiclink' || !verificationType ? 'email' : verificationType;
+    if (link?.error || !hashedToken) return errorResponse('Could not open that portal.', 500);
+
+    const { data: verified, error: verifyErr } = await supabase.auth.verifyOtp({
+      token_hash: hashedToken,
+      type: otpType,
+    });
+    const accessToken = verified?.session?.access_token;
+    const refreshToken = verified?.session?.refresh_token;
+    if (verifyErr || !accessToken || !refreshToken) return errorResponse('Could not open that portal.', 500);
 
     return jsonResponse({
-      actionLink,
+      accessToken,
+      refreshToken,
       email,
       companyName: client.company_name || client.contact_name || email,
     });
