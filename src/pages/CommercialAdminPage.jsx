@@ -25,6 +25,11 @@ function clientLabel(client) {
   return client.companyName || client.contactName || client.email || 'Client portal';
 }
 
+function asVerificationType(value) {
+  if (value === 'invite' || value === 'email' || value === 'magiclink') return value;
+  return 'magiclink';
+}
+
 export default function CommercialAdminPage() {
   const navigate = useNavigate();
   const [authed, setAuthed] = useState(undefined);
@@ -78,15 +83,12 @@ export default function CommercialAdminPage() {
         method: 'POST',
         body: JSON.stringify({ clientId: client.id }),
       });
-      if (!body.accessToken || !body.refreshToken) throw new Error('Could not open that portal.');
-      await supabase.auth.signOut({ scope: 'local' });
-      const { error } = await supabase.auth.setSession({
-        access_token: body.accessToken,
-        refresh_token: body.refreshToken,
+      if (!body.tokenHash) throw new Error('Could not open that portal.');
+      const { data, error } = await supabase.auth.verifyOtp({
+        token_hash: body.tokenHash,
+        type: asVerificationType(body.verificationType),
       });
-      if (error) throw error;
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Could not open that portal.');
+      if (error || !data?.session) throw new Error('Could not open that portal.');
       sessionStorage.setItem(SUPPORT_FLAG, clientLabel(client));
       window.location.assign('/portal');
     } catch (e) {

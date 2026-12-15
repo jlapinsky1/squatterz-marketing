@@ -32,10 +32,17 @@ export default function ClientPortal() {
   useEffect(() => {
     if (!supabase) { navigate("/portal/login"); return; }
     let cancelled = false;
+    let ready = false;
+    supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      ready = true;
+      if (!data.session) navigate("/portal/login");
+      else setSession(data.session);
+    });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       if (cancelled) return;
       if (s) setSession(s);
-      else if (event === "INITIAL_SESSION" || event === "SIGNED_OUT") navigate("/portal/login");
+      else if (ready && event === "SIGNED_OUT") navigate("/portal/login");
     });
     return () => {
       cancelled = true;

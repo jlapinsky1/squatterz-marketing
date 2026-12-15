@@ -31,10 +31,6 @@ describe('admin-clients', () => {
         }),
       })),
       auth: {
-        verifyOtp: vi.fn().mockResolvedValue({
-          data: { session: { access_token: 'access-1', refresh_token: 'refresh-1' } },
-          error: null,
-        }),
         admin: {
           getUserById: vi.fn().mockResolvedValue({
             data: { user: { id: 'user-1', email: 'client@example.com' } },
@@ -67,12 +63,12 @@ describe('admin-clients', () => {
   it('returns a one-time portal token for a client', async () => {
     const res = await handler(makeReq('POST', { clientId: '11111111-1111-1111-1111-111111111111' }));
     expect(res.status).toBe(200);
-    expect(res.body.accessToken).toBe('access-1');
-    expect(res.body.refreshToken).toBe('refresh-1');
+    expect(res.body.tokenHash).toBe('hash-1');
+    expect(res.body.verificationType).toBe('magiclink');
     expect(res.body.email).toBe('client@example.com');
-    expect(supabaseMock.auth.verifyOtp).toHaveBeenCalledWith({
-      token_hash: 'hash-1',
-      type: 'email',
+    expect(supabaseMock.auth.admin.generateLink).toHaveBeenCalledWith({
+      type: 'magiclink',
+      email: 'client@example.com',
     });
   });
 });

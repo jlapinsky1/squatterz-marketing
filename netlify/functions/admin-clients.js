@@ -4,6 +4,18 @@ import {
 } from './_shared/supabase.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VERIFICATION_TYPES = new Set(['magiclink', 'email', 'invite']);
+
+function magicLinkToken(linkData) {
+  const props = linkData?.properties || {};
+  const tokenHash = props.hashed_token || props.token_hash || '';
+  if (!tokenHash) return null;
+  const rawType = props.verification_type || 'magiclink';
+  return {
+    tokenHash,
+    verificationType: VERIFICATION_TYPES.has(rawType) ? rawType : 'magiclink',
+  };
+}
 
 async function listUsers(supabase) {
   const users = [];
@@ -84,26 +96,18 @@ export default async function handler(req) {
     const email = String(userResult?.user?.email || '').trim().toLowerCase();
     if (!email) return errorResponse('That portal has no login.', 404);
 
-    const link = await supabase.auth.admin.generateLink({
-      type: 'magiclink',
-      email,
-    });
-    const hashedToken = link?.data?.properties?.hashed_token;
-    const verificationType = link?.data?.properties?.verification_type;
-    const otpType = verificationType === 'magiclink' || !verificationType ? 'email' : verificationType;
-    if (link?.error || !hashedToken) return errorResponse('Could not open that portal.', 500);
-
-    const { data: verified, error: verifyErr } = await supabase.auth.verifyOtp({
-      token_hash: hashedToken,
-      type: otpType,
-    });
-    const accessToken = verified?.session?.access_token;
-    const refreshToken = verified?.session?.refresh_token;
-    if (verifyErr || !accessToken || !refreshToken) return errorResponse('Could not open that portal.', 500);
+    let link;
+    try {
+      link = await supabase.auth.admin.generateLink({ type: 'magiclink', email });
+    } catch {
+      return errorResponse('Could not open that portal.', 500);
+    }
+    const token = magicLinkToken(link?.data);
+    if (link?.error || !token) return errorResponse('Could not open that portal.', 500);
 
     return jsonResponse({
-      accessToken,
-      refreshToken,
+      tokenHash: token.tokenHash,
+      verificationType: token.verificationType,
       email,
       companyName: client.company_name || client.contact_name || email,
     });
