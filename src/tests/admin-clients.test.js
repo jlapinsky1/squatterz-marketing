@@ -37,7 +37,7 @@ describe('admin-clients', () => {
             error: null,
           }),
           generateLink: vi.fn().mockResolvedValue({
-            data: { properties: { hashed_token: 'hash-1', verification_type: 'magiclink' } },
+            data: { properties: { action_link: 'https://example.supabase.co/auth/v1/verify?token=abc' } },
             error: null,
           }),
           listUsers: vi.fn(),
@@ -63,12 +63,13 @@ describe('admin-clients', () => {
   it('returns a one-time portal token for a client', async () => {
     const res = await handler(makeReq('POST', { clientId: '11111111-1111-1111-1111-111111111111' }));
     expect(res.status).toBe(200);
-    expect(res.body.tokenHash).toBe('hash-1');
-    expect(res.body.verificationType).toBe('magiclink');
+    expect(res.body.actionLink).toContain('/auth/v1/verify');
     expect(res.body.email).toBe('client@example.com');
+    const site = (process.env.URL || 'https://gosquatterz.com').replace(/\/$/, '');
     expect(supabaseMock.auth.admin.generateLink).toHaveBeenCalledWith({
       type: 'magiclink',
       email: 'client@example.com',
+      options: { redirectTo: `${site}/portal` },
     });
   });
 });

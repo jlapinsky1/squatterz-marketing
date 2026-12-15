@@ -4,7 +4,6 @@ import {
 } from './_shared/supabase.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const VERIFICATION_TYPES = new Set(['magiclink', 'email', 'invite']);
 
 async function listUsers(supabase) {
   const users = [];
@@ -16,17 +15,6 @@ async function listUsers(supabase) {
     if (batch.length < 200) break;
   }
   return users;
-}
-
-function magicLinkToken(linkData) {
-  const props = linkData?.properties || {};
-  const tokenHash = props.hashed_token || props.token_hash || '';
-  if (!tokenHash) return null;
-  const rawType = props.verification_type || 'magiclink';
-  return {
-    tokenHash,
-    verificationType: VERIFICATION_TYPES.has(rawType) ? rawType : 'magiclink',
-  };
 }
 
 export default async function handler(req) {
@@ -96,13 +84,17 @@ export default async function handler(req) {
     const email = String(userResult?.user?.email || '').trim().toLowerCase();
     if (!email) return errorResponse('That portal has no login.', 404);
 
-    const link = await supabase.auth.admin.generateLink({ type: 'magiclink', email });
-    const token = magicLinkToken(link?.data);
-    if (link?.error || !token) return errorResponse('Could not open that portal.', 500);
+    const siteUrl = (process.env.URL || 'https://gosquatterz.com').replace(/\/$/, '');
+    const link = await supabase.auth.admin.generateLink({
+      type: 'magiclink',
+      email,
+      options: { redirectTo: `${siteUrl}/portal` },
+    });
+    const actionLink = link?.data?.properties?.action_link;
+    if (link?.error || !actionLink) return errorResponse('Could not open that portal.', 500);
 
     return jsonResponse({
-      tokenHash: token.tokenHash,
-      verificationType: token.verificationType,
+      actionLink,
       email,
       companyName: client.company_name || client.contact_name || email,
     });

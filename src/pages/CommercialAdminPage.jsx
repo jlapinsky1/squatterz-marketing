@@ -78,17 +78,9 @@ export default function CommercialAdminPage() {
         method: 'POST',
         body: JSON.stringify({ clientId: client.id }),
       });
+      if (!body.actionLink) throw new Error('Could not open that portal.');
       sessionStorage.setItem(SUPPORT_FLAG, clientLabel(client));
-      const { error } = await supabase.auth.verifyOtp({
-        token_hash: body.tokenHash,
-        type: body.verificationType || 'magiclink',
-      });
-      if (error) {
-        sessionStorage.removeItem(SUPPORT_FLAG);
-        setActionError('Could not open that portal. Try again.');
-        return;
-      }
-      window.location.assign('/portal');
+      window.location.assign(body.actionLink);
     } catch (e) {
       sessionStorage.removeItem(SUPPORT_FLAG);
       setActionError(e?.message || 'Could not open that portal.');

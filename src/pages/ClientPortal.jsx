@@ -35,9 +35,9 @@ export default function ClientPortal() {
       if (!data.session) { navigate("/portal/login"); return; }
       setSession(data.session);
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
-      if (!s) navigate("/portal/login");
-      else setSession(s);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
+      if (s) setSession(s);
+      else if (event === "SIGNED_OUT") navigate("/portal/login");
     });
     return () => subscription.unsubscribe();
   }, [navigate]);
