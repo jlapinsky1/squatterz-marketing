@@ -832,8 +832,17 @@ export default function CommercialAdminPage() {
       try {
         await adminFetch('/api/get-admin-commercial-jobs?limit=1');
         setAuthed(true);
-      } catch {
-        navigate('/admin/login');
+      } catch (e) {
+        const message = e?.message || '';
+        const notAdmin = message.includes('401') || /unauthorized/i.test(message);
+        navigate('/admin/login', {
+          replace: true,
+          state: {
+            error: notAdmin
+              ? 'This account is signed in, but it is not on the admin list.'
+              : 'Signed in, but the admin dashboard could not load. Try again in a minute.',
+          },
+        });
         return;
       }
     });

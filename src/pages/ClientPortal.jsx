@@ -407,7 +407,13 @@ function PropertiesView({ go }) {
     setAddSubmitting(true);
     setAddError(null);
     try {
+      const { data: clientRow, error: clientErr } = await supabase
+        .from("commercial_clients")
+        .select("id")
+        .single();
+      if (clientErr || !clientRow) throw clientErr || new Error("Client profile not found");
       const { error } = await supabase.from("properties").insert({
+        client_id: clientRow.id,
         name: addForm.name,
         address: addForm.address,
         primary_contact_name: addForm.primary_contact_name || null,
