@@ -3,10 +3,11 @@
  * First job request creates the portal. Login works again.
  * A second property gets its own request.
  *
- * Hits production and creates a client each run.
+ * Hits production, creates one client, then deletes that portal.
  *   npm run test:flow
  */
 import { chromium } from 'playwright';
+import { deleteSignedInPortal, signInAndDeletePortal } from './remove-signed-in-portal.mjs';
 
 const site = (process.env.FLOW_SITE || 'https://gosquatterz.com').replace(/\/$/, '');
 const stamp = Date.now();
@@ -32,6 +33,8 @@ async function shot(page, name) {
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.setDefaultTimeout(20000);
+let created = false;
+let reachedPortal = false;
 
 try {
   console.log(`Account  ${email}`);
@@ -65,11 +68,13 @@ try {
   await passwordFields.fill(password);
   await page.getByPlaceholder('Re-enter password').fill(password);
   await page.getByRole('checkbox').check();
+  created = true;
   await page.getByRole('button', { name: 'Create Account & Submit Request' }).click();
 
   try {
     await page.waitForURL('**/portal', { timeout: 30000 });
     await page.getByText(firstProperty).first().waitFor();
+    reachedPortal = true;
   } catch (err) {
     await shot(page, 'submit');
     fail('portal created and first job visible', await page.locator('body').innerText());
@@ -118,11 +123,8 @@ try {
   await page.getByText(firstProperty).first().waitFor();
   await page.getByText(secondProperty).first().waitFor();
   console.log('ok    second request shows under its property');
-
   console.log('');
   console.log('Passed.');
-  console.log(`Password ${password}`);
-  console.log('Check that inbox for the request emails, and the admin inbox for the matching alerts.');
 } catch (err) {
   if (!process.exitCode) {
     await shot(page, 'error').catch(() => {});
@@ -130,6 +132,30 @@ try {
     process.exitCode = 1;
   }
 } finally {
+  if (created) {
+    try {
+      let result = await deleteSignedInPortal(page);
+      if (result.status !== 200) {
+        try {
+          result = await signInAndDeletePortal(page, { site, email, password });
+        } catch (err) {
+          if (reachedPortal) throw err;
+          result = { status: 0, body: {} };
+        }
+      }
+      if (result.status === 200 && result.body?.removed === true) {
+        console.log(`ok    removed test portal ${email}`);
+      } else if (reachedPortal) {
+        throw new Error(result.body?.error || `Delete returned ${result.status}`);
+      } else {
+        console.log('ok    no test portal was created');
+      }
+    } catch (err) {
+      console.error('FAIL  remove test portal');
+      console.error(err?.message || err);
+      process.exitCode = 1;
+    }
+  }
   await browser.close();
 }
 
