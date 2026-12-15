@@ -9,6 +9,7 @@ import {
 import { supabase } from "../utils/supabaseClient";
 import { loadDraft, isSubmittableDraft } from "../utils/commercialRequestDraft";
 import { trySubmitSavedDraft } from "../utils/submitCommercialDraft";
+import { reportWorkflow } from "../lib/workflowLog";
 import {
   STATUS_META, INVOICE_STATUS_META, StatusBadge, InvoiceBadge,
   statusLabel, invoiceStatusLabel,
@@ -216,8 +217,10 @@ function Dashboard({ go }) {
       const firstError = [openR, scheduledR, completedR, invoicesR, recentR].find(r => r.error)?.error;
       if (firstError) {
         console.error("Dashboard query error:", firstError);
+        reportWorkflow({ workflow: "portal", step: "dashboard_shown", outcome: "failed", error: firstError });
         throw new Error(firstError.message || "Failed to load dashboard data");
       }
+      reportWorkflow({ workflow: "portal", step: "dashboard_shown", outcome: "ok" });
         setStats({
           open: openR.count ?? 0,
           scheduled: scheduledR.count ?? 0,
@@ -438,11 +441,13 @@ function PropertiesView({ go }) {
         notes: addForm.notes || null,
       });
       if (error) throw error;
+      reportWorkflow({ workflow: "properties", step: "property_saved", outcome: "ok" });
       setShowAdd(false);
       setAddForm({ name: "", address: "", primary_contact_name: "", primary_contact_phone: "", primary_contact_email: "", notes: "" });
       setLoading(true);
       loadProperties();
     } catch (e) {
+      reportWorkflow({ workflow: "properties", step: "property_saved", outcome: "failed", error: e });
       setAddError(e.message ?? "Failed to add property");
     } finally {
       setAddSubmitting(false);

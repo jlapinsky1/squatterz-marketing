@@ -65,7 +65,13 @@ export async function sendCommercialJobEmails({
   photoCount = 0,
   isNewAccount = false,
 }) {
-  if (!resendKey) return;
+  if (!resendKey) {
+    return {
+      clientSent: false,
+      adminSent: false,
+      error: 'RESEND_API_KEY is not set',
+    };
+  }
 
   const shortId = `#${job.id.slice(0, 8).toUpperCase()}`;
   const safeName = String(businessName || 'Squatterz')
@@ -76,21 +82,27 @@ export async function sendCommercialJobEmails({
   const fromName = String(businessName || 'Squatterz').replace(/[<>"\r\n]/g, '').trim().slice(0, 80) || 'Squatterz';
   const from = `${fromName} <${fromAddress}>`;
   const firstName = client.contact_name ? client.contact_name.split(' ')[0] : 'there';
-  const emailPromises = [];
+  async function postEmail(payload) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return { ok: false, error: `email ${res.status}` };
+    return { ok: true, error: null };
+  }
 
+  let clientResult = { ok: false, error: 'Client email is missing' };
   if (clientEmail) {
-    emailPromises.push(
-      fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from,
-          to: [clientEmail],
-          subject: `Request received - ${shortId}`,
-          html: `
+    try {
+      clientResult = await postEmail({
+        from,
+        to: [clientEmail],
+        subject: `Request received - ${shortId}`,
+        html: `
             <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;background:#0a0f0d;color:#fff;border-radius:12px;">
               <div style="text-align:center;margin-bottom:24px;">
                 <span style="font-size:20px;font-weight:900;">${safeName}</span>
@@ -120,26 +132,22 @@ export async function sendCommercialJobEmails({
               </div>
             </div>
           `,
-        }),
-      }).catch(() => console.error('Client confirmation email failed'))
-    );
+      });
+    } catch (err) {
+      clientResult = { ok: false, error: err?.message || 'Client confirmation email failed' };
+    }
   }
 
+  let adminResult = { ok: false, error: 'ADMIN_EMAIL is not set' };
   if (adminEmail) {
-    emailPromises.push(
-      fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from,
-          to: [adminEmail],
-          subject: isNewAccount
-            ? `New commercial account + estimate request ${shortId} - ${client.company_name || client.contact_name}`
-            : `New commercial estimate request ${shortId} - ${property.name}`,
-          html: `
+    try {
+      adminResult = await postEmail({
+        from,
+        to: [adminEmail],
+        subject: isNewAccount
+          ? `New commercial account + estimate request ${shortId} - ${client.company_name || client.contact_name}`
+          : `New commercial estimate request ${shortId} - ${property.name}`,
+        html: `
             <div style="font-family:sans-serif;max-width:520px;padding:24px;">
               <h2>${isNewAccount ? 'New Commercial Account + Estimate Request' : 'New Commercial Estimate Request'}</h2>
               <p><strong>Company:</strong> ${client.company_name || 'N/A'}</p>
@@ -156,12 +164,18 @@ export async function sendCommercialJobEmails({
               <p><a href="${siteUrl}/admin">Review in Admin &rarr;</a></p>
             </div>
           `,
-        }),
-      }).catch(() => console.error('Admin notification email failed'))
-    );
+      });
+    } catch (err) {
+      adminResult = { ok: false, error: err?.message || 'Admin notification email failed' };
+    }
   }
 
-  await Promise.all(emailPromises);
+  return {
+    clientSent: clientResult.ok,
+    adminSent: adminResult.ok,
+    clientError: clientResult.error,
+    adminError: adminResult.error,
+  };
 }
 
 export async function linkUploadSessionPhotos(supabase, uploadSessionId, jobId, userId) {

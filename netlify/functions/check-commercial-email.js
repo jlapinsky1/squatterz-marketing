@@ -5,6 +5,7 @@ import {
   jsonResponse,
   errorResponse,
 } from './_shared/supabase.js';
+import { workflowLog } from './_shared/workflowLog.js';
 
 export default async function handler(req) {
   if (req.method !== 'POST') return errorResponse('Method not allowed', 405);
@@ -32,12 +33,24 @@ export default async function handler(req) {
 
     if (error) {
       console.error('check-commercial-email rpc error');
+      await workflowLog({
+        workflow: 'request', step: 'email_checked', outcome: 'failed',
+        email: normalized, error,
+      });
       return errorResponse('Unable to verify email.', 500);
     }
 
+    await workflowLog({
+      workflow: 'request', step: 'email_checked', outcome: 'ok',
+      email: normalized,
+    });
     return jsonResponse({ exists: !!exists });
-  } catch {
+  } catch (err) {
     console.error('check-commercial-email error');
+    await workflowLog({
+      workflow: 'request', step: 'email_checked', outcome: 'failed',
+      error: err || 'Server error',
+    });
     return errorResponse('Server error', 500);
   }
 }

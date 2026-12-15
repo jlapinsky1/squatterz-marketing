@@ -6,6 +6,7 @@ import {
   errorResponse,
 } from './_shared/supabase.js';
 import { sendCommercialJobEmails, linkUploadSessionPhotos, ensureCommercialClient } from './_shared/commercialRequest.js';
+import { workflowLog, logEmailSteps } from './_shared/workflowLog.js';
 import { businessNameForUser, mailDisplayName } from './_shared/contractorMail.js';
 
 function buildPropertyNotes({ propType, propUnits, propNotes }) {
@@ -27,6 +28,7 @@ function buildAccessNotes({ jobAccessNotes, jobPoRef }) {
 export default async function handler(req) {
   if (req.method !== 'POST') return errorResponse('Method not allowed', 405);
 
+  let accountCreated = false;
   try {
     const supabase = getServiceClient();
     const ip = getClientIp(req);
@@ -103,6 +105,15 @@ export default async function handler(req) {
             .single()
         : { data: null };
 
+      await workflowLog({
+        workflow: 'request', step: 'account_created', outcome: 'ok',
+        userId: client?.user_id, clientId: client?.id, email: normalizedEmail,
+      });
+      await workflowLog({
+        workflow: 'request', step: 'job_stored', outcome: 'ok',
+        userId: client?.user_id, clientId: client?.id, email: normalizedEmail,
+        jobId: existingJob.id, propertyId: existingJob.property_id,
+      });
       return jsonResponse({
         success: true,
         alreadySubmitted: true,
@@ -138,10 +149,25 @@ export default async function handler(req) {
         return errorResponse('An account with this email already exists. Please log in.', 409);
       }
       console.error('submit-commercial-request createUser error');
+      await workflowLog({
+        workflow: 'request', step: 'account_created', outcome: 'failed',
+        email: normalizedEmail, error: createErr,
+      });
       return errorResponse(createErr.message || 'Failed to create account.', 400);
     }
 
-    if (!user) return errorResponse('Failed to create account.', 500);
+    if (!user) {
+      await workflowLog({
+        workflow: 'request', step: 'account_created', outcome: 'failed',
+        email: normalizedEmail, error: 'Failed to create account.',
+      });
+      return errorResponse('Failed to create account.', 500);
+    }
+    await workflowLog({
+      workflow: 'request', step: 'account_created', outcome: 'ok',
+      userId: user.id, email: normalizedEmail,
+    });
+    accountCreated = true;
 
     let clientId = null;
     let propertyId = null;
@@ -225,7 +251,7 @@ export default async function handler(req) {
       const businessName = mailDisplayName(await businessNameForUser(supabase, user.id)) || 'Your contractor';
 
       try {
-        await sendCommercialJobEmails({
+        const mailed = await sendCommercialJobEmails({
           supabase,
           resendKey,
           adminEmail,
@@ -241,10 +267,30 @@ export default async function handler(req) {
           photoCount,
           isNewAccount: true,
         });
+        if (mailed && typeof mailed === 'object') {
+          await logEmailSteps({
+            userId: user.id,
+            email: normalizedEmail,
+            clientId,
+            jobId,
+            result: mailed,
+          });
+        }
       } catch (emailErr) {
         console.error('submit-commercial-request email failed:', emailErr?.message || emailErr);
+        await logEmailSteps({
+          userId: user.id,
+          email: normalizedEmail,
+          clientId,
+          jobId,
+          result: { clientSent: false, adminSent: false, error: emailErr },
+        });
       }
 
+      await workflowLog({
+        workflow: 'request', step: 'job_stored', outcome: 'ok',
+        userId: user.id, email: normalizedEmail, clientId, propertyId, jobId,
+      });
       return jsonResponse({
         success: true,
         clientId,
@@ -253,6 +299,11 @@ export default async function handler(req) {
       }, 201);
     } catch (stepErr) {
       console.error('submit-commercial-request post-auth step failed:', stepErr?.message || stepErr);
+      await workflowLog({
+        workflow: 'request', step: 'job_stored', outcome: 'failed',
+        userId: user.id, email: normalizedEmail, clientId, propertyId, jobId,
+        error: stepErr,
+      });
 
       await supabase
         .from('commercial_clients')
@@ -265,8 +316,14 @@ export default async function handler(req) {
         partial: { clientId, propertyId, jobId },
       }, 500);
     }
-  } catch {
+  } catch (err) {
     console.error('submit-commercial-request error');
+    if (!accountCreated) {
+      await workflowLog({
+        workflow: 'request', step: 'account_created', outcome: 'failed',
+        error: err || 'Server error',
+      });
+    }
     return errorResponse('Server error', 500);
   }
 }

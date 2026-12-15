@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { getAvailableBookingDates } from "../utils/dateLogic";
 import { supabase } from "../utils/supabaseClient";
+import { reportWorkflow } from "../lib/workflowLog";
 import { trackEvent } from "../utils/analytics";
 import { createUploadSession, getUploadUrl } from "../utils/uploads";
 import {
@@ -357,6 +358,7 @@ export default function PortalStart() {
             password,
           });
           if (!signInErr) {
+            reportWorkflow({ workflow: "portal", step: "signed_in", outcome: "ok", email: draft.email });
             try {
               await submitAuthenticatedDraft(supabase, draft);
               clearDraft();
@@ -372,6 +374,11 @@ export default function PortalStart() {
               setError(resumeErr?.message || data.error || "Account created. Log in to finish submitting your request.");
               return;
             }
+          } else {
+            reportWorkflow({
+              workflow: "portal", step: "signed_in", outcome: "failed",
+              error: signInErr, email: draft.email,
+            });
           }
         }
         updateDraft({ pendingLogin: true });
@@ -393,8 +400,12 @@ export default function PortalStart() {
           password,
         });
         if (signInErr) {
-          // Non-fatal - account and job exist
-          console.error("Post-submit sign-in failed");
+          reportWorkflow({
+            workflow: "portal", step: "signed_in", outcome: "failed",
+            error: signInErr, email: draft.email,
+          });
+        } else {
+          reportWorkflow({ workflow: "portal", step: "signed_in", outcome: "ok", email: draft.email });
         }
       }
 

@@ -3,11 +3,13 @@ import {
   jsonResponse, errorResponse,
 } from './_shared/supabase.js';
 import { linkUploadSessionPhotos } from './_shared/commercialRequest.js';
+import { workflowLog, logEmailSteps } from './_shared/workflowLog.js';
 import { businessNameForUser, contractorFrom, escapeHtml, mailDisplayName } from './_shared/contractorMail.js';
 
 export default async function handler(req) {
   if (req.method !== 'POST') return errorResponse('Method not allowed', 405);
 
+  let followupLogged = false;
   try {
     const clientAuth = await verifyCommercialClient(req);
     if (!clientAuth) return errorResponse('Unauthorized', 401);
@@ -39,6 +41,12 @@ export default async function handler(req) {
           .maybeSingle();
 
         if (ownedProperty) {
+          await workflowLog({
+            workflow: 'request', step: 'followup_stored', outcome: 'ok',
+            userId: user.id, clientId: client.id, jobId: existingJob.id,
+            propertyId: existingJob.property_id,
+          });
+          followupLogged = true;
           return jsonResponse({ jobId: existingJob.id, alreadySubmitted: true }, 200);
         }
       }
@@ -71,8 +79,18 @@ export default async function handler(req) {
 
     if (jobErr) {
       console.error('create-commercial-job insert error:', jobErr);
+      await workflowLog({
+        workflow: 'request', step: 'followup_stored', outcome: 'failed',
+        userId: user.id, clientId: client.id, propertyId, error: jobErr,
+      });
+      followupLogged = true;
       return errorResponse('Failed to create job', 500);
     }
+    await workflowLog({
+      workflow: 'request', step: 'followup_stored', outcome: 'ok',
+      userId: user.id, clientId: client.id, jobId: job.id, propertyId,
+    });
+    followupLogged = true;
 
     // Link submission photos (direct paths or upload session)
     const paths = Array.isArray(photoPaths) ? photoPaths : [];
@@ -148,7 +166,8 @@ export default async function handler(req) {
                 </div>
               `,
             }),
-          }).catch(e => console.error('Admin email failed:', e.message))
+          }).then((res) => (res.ok ? { ok: true } : { ok: false, error: `email ${res.status}` }))
+            .catch((e) => ({ ok: false, error: e.message || 'Admin email failed' }))
         );
       }
 
@@ -190,16 +209,46 @@ export default async function handler(req) {
                 </div>
               `,
             }),
-          }).catch(e => console.error('Client confirmation email failed:', e.message))
+          }).then((res) => (res.ok ? { ok: true } : { ok: false, error: `email ${res.status}` }))
+            .catch((e) => ({ ok: false, error: e.message || 'Client confirmation email failed' }))
         );
       }
 
-      await Promise.all(emailPromises);
+      const results = await Promise.all(emailPromises);
+      let cursor = 0;
+      const adminResult = adminEmail ? results[cursor++] : { ok: false, error: 'ADMIN_EMAIL is not set' };
+      const clientResult = clientEmail ? results[cursor++] : { ok: false, error: 'Client email is missing' };
+      await logEmailSteps({
+        userId: user.id,
+        email: clientEmail,
+        clientId: client.id,
+        jobId: job.id,
+        result: {
+          clientSent: clientResult?.ok === true,
+          adminSent: adminResult?.ok === true,
+          clientError: clientResult?.error,
+          adminError: adminResult?.error,
+        },
+      });
+    } else {
+      await logEmailSteps({
+        userId: user.id,
+        email: clientEmail,
+        clientId: client.id,
+        jobId: job.id,
+        result: { clientSent: false, adminSent: false, error: 'RESEND_API_KEY is not set' },
+      });
     }
 
     return jsonResponse({ jobId: job.id }, 201);
   } catch (e) {
     console.error('create-commercial-job error:', e);
+    if (!followupLogged) {
+      await workflowLog({
+        workflow: 'request', step: 'followup_stored', outcome: 'failed',
+        error: e,
+      });
+    }
     return errorResponse('Server error', 500);
   }
 }

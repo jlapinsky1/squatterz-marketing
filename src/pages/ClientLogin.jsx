@@ -4,6 +4,7 @@ import { Trash2, Mail, Lock, User, AlertTriangle, ArrowLeft } from "lucide-react
 import { supabase } from "../utils/supabaseClient";
 import { loadDraft, isSubmittableDraft } from "../utils/commercialRequestDraft";
 import { trySubmitSavedDraft } from "../utils/submitCommercialDraft";
+import { reportWorkflow, isCredentialFailure } from "../lib/workflowLog";
 
 export default function ClientLogin() {
   const navigate = useNavigate();
@@ -54,6 +55,7 @@ export default function ClientLogin() {
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        reportWorkflow({ workflow: "portal", step: "signed_in", outcome: "ok", email });
         await finishLoginRedirect();
       } else if (mode === "forgot") {
         const res = await fetch("/.netlify/functions/reset-password", {
@@ -79,7 +81,11 @@ export default function ClientLogin() {
         setSignupSuccess(true);
       }
     } catch (err) {
-      let msg = err?.message || "Something went wrong.";
+      const raw = err?.message || "Something went wrong.";
+      if (mode === "login" && !isCredentialFailure(raw)) {
+        reportWorkflow({ workflow: "portal", step: "signed_in", outcome: "failed", error: raw, email });
+      }
+      let msg = raw;
       // Make Supabase's generic error more actionable
       if (msg.toLowerCase().includes("already") && msg.toLowerCase().includes("exist")) {
         msg = "An account with this email already exists. Please log in instead, or use \"Forgot password\" to reset your credentials.";
