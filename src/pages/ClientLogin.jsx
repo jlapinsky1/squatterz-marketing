@@ -152,7 +152,7 @@ export default function ClientLogin() {
             </div>
           </a>
           <h1 className="text-3xl font-black text-white">
-            {mode === "login" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password"}
+            {mode === "login" ? "Client login" : mode === "signup" ? "Create your account" : "Reset your password"}
           </h1>
           <p className="mt-2 text-sm text-white/45">
             {resumeRequest
@@ -247,22 +247,23 @@ export default function ClientLogin() {
           </button>
         </form>
 
-        <p className="text-center text-sm text-white/45">
-          {mode === "login" ? (
+        <p className="text-center text-sm text-white/45 leading-relaxed">
+          {mode === "login" && !resumeRequest ? (
             <>
-              New commercial customer?{" "}
+              First visit?{" "}
               <a href="/portal/start" className="text-[#22c55e] font-semibold hover:underline">
                 Request an estimate
               </a>
+              . Your portal account is created when you submit that first job.
             </>
-          ) : (
+          ) : mode !== "login" ? (
             <>
               Already have an account?{" "}
               <button onClick={() => { setMode("login"); setError(null); }} className="text-[#22c55e] font-semibold hover:underline">
                 Log in
               </button>
             </>
-          )}
+          ) : null}
         </p>
 
         <div className="text-center">
