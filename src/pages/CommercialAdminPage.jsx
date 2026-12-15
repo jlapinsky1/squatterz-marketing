@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Building2, LogOut, Search } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
+import ClientPortal from './ClientPortal';
 
 const SUPPORT_FLAG = 'squatterz_support_portal';
 
@@ -33,6 +34,7 @@ function asVerificationType(value) {
 export default function CommercialAdminPage() {
   const navigate = useNavigate();
   const [authed, setAuthed] = useState(undefined);
+  const [sessionUserId, setSessionUserId] = useState(undefined);
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -41,15 +43,40 @@ export default function CommercialAdminPage() {
 
   useEffect(() => {
     if (!supabase) { navigate('/admin/login'); return; }
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!data.session) { navigate('/admin/login'); return; }
+    let cancelled = false;
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!cancelled) setSessionUserId(session?.user?.id ?? null);
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!cancelled) setSessionUserId(session?.user?.id ?? null);
+    });
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
+  }, [navigate]);
+
+  useEffect(() => {
+    if (sessionUserId === undefined) return;
+    if (!sessionUserId) {
+      navigate('/admin/login');
+      return;
+    }
+    let cancelled = false;
+    (async () => {
       try {
         const body = await adminFetch('/api/admin-clients');
+        if (cancelled) return;
         setClients(body.clients || []);
         setAuthed(true);
       } catch (e) {
+        if (cancelled) return;
         const message = e?.message || '';
         const notAdmin = message.includes('401') || /unauthorized/i.test(message);
+        if (notAdmin && sessionStorage.getItem(SUPPORT_FLAG)) {
+          setAuthed('portal');
+          return;
+        }
         navigate('/admin/login', {
           replace: true,
           state: {
@@ -59,10 +86,11 @@ export default function CommercialAdminPage() {
           },
         });
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
-    });
-  }, [navigate]);
+    })();
+    return () => { cancelled = true; };
+  }, [navigate, sessionUserId]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -84,13 +112,12 @@ export default function CommercialAdminPage() {
         body: JSON.stringify({ clientId: client.id }),
       });
       if (!body.tokenHash) throw new Error('Could not open that portal.');
-      const { data, error } = await supabase.auth.verifyOtp({
+      sessionStorage.setItem(SUPPORT_FLAG, clientLabel(client));
+      const { error } = await supabase.auth.verifyOtp({
         token_hash: body.tokenHash,
         type: asVerificationType(body.verificationType),
       });
-      if (error || !data?.session) throw new Error('Could not open that portal.');
-      sessionStorage.setItem(SUPPORT_FLAG, clientLabel(client));
-      window.location.assign('/portal');
+      if (error) throw new Error('Could not open that portal. Try again.');
     } catch (e) {
       sessionStorage.removeItem(SUPPORT_FLAG);
       setActionError(e?.message || 'Could not open that portal.');
@@ -103,6 +130,8 @@ export default function CommercialAdminPage() {
     await supabase.auth.signOut();
     navigate('/admin/login');
   }
+
+  if (authed === 'portal') return <ClientPortal />;
 
   if (authed === undefined || loading) {
     return (

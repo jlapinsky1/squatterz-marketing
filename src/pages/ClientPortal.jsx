@@ -25,24 +25,21 @@ const NAV = [
 
 export default function ClientPortal() {
   const navigate = useNavigate();
-  const [session, setSession] = useState(undefined); // undefined = loading
+  const [session, setSession] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [view, setView] = useState({ name: "dashboard" });
   const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
     if (!supabase) { navigate("/portal/login"); return; }
     let cancelled = false;
-    let ready = false;
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data: { session: s } }) => {
       if (cancelled) return;
-      ready = true;
-      if (!data.session) navigate("/portal/login");
-      else setSession(data.session);
+      setSession(s);
+      setAuthReady(true);
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
-      if (cancelled) return;
-      if (s) setSession(s);
-      else if (ready && event === "SIGNED_OUT") navigate("/portal/login");
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+      if (!cancelled) setSession(s);
     });
     return () => {
       cancelled = true;
@@ -50,7 +47,9 @@ export default function ClientPortal() {
     };
   }, [navigate]);
 
-  if (session === undefined) {
+  const supportOpen = sessionStorage.getItem("squatterz_support_portal");
+  if (!authReady || !session) {
+    if (authReady && !session && !supportOpen) navigate("/portal/login");
     return (
       <div className="min-h-screen bg-[#0a0f0d] flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-white/10 border-t-[#22c55e] rounded-full animate-spin" />
