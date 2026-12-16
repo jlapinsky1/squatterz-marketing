@@ -4,12 +4,15 @@
  * A second property gets its own request.
  *
  * Hits production, creates one client, then deletes that portal.
+ * Both work orders must land on the squatterz Rivet account and be scored
+ * by the junk engine. Those Rivet bookings are deleted with the portal.
  *   npm run test:flow
  */
 import { chromium } from 'playwright';
 import { deleteSignedInPortal, signInAndDeletePortal } from './remove-signed-in-portal.mjs';
 
 const site = (process.env.FLOW_SITE || 'https://gosquatterz.com').replace(/\/$/, '');
+const rivetSite = (process.env.FLOW_RIVET || 'https://myrivet.io').replace(/\/$/, '');
 const stamp = Date.now();
 const email = process.env.FLOW_EMAIL || `jonathanlapinsky1+flow${stamp}@gmail.com`;
 const password = process.env.FLOW_PASSWORD || 'Flow-Test-2026!';
@@ -35,6 +38,55 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.setDefaultTimeout(20000);
 let created = false;
 let reachedPortal = false;
+let rivetSeen = 0;
+
+async function rivetRegression(action = 'lookup') {
+  const res = await fetch(`${rivetSite}/api/regression-booking`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, action }),
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, body };
+}
+
+function bookingNamed(bookings, needle) {
+  return (bookings || []).find((row) => String(row.description || '').includes(needle));
+}
+
+function assertJunkBooking(row, label, expected) {
+  if (!row) fail(label, 'Rivet has no matching booking');
+  const problems = [];
+  if (row.businessSlug !== 'squatterz') problems.push(`account ${row.businessSlug || 'missing'}`);
+  if (row.vertical !== 'junk_removal') problems.push(`type ${row.vertical || 'missing'}`);
+  if (row.engine !== 'junk_removal') problems.push('the junk engine did not score it');
+  if (!row.hasPrice) problems.push('no price');
+  if (row.quantity !== expected.quantity) problems.push(`quantity ${row.quantity || 'missing'}`);
+  for (const item of expected.items) {
+    if (!(row.items || []).includes(item)) problems.push(`missing ${item}`);
+  }
+  if (problems.length) fail(label, problems.join('; '));
+}
+
+async function expectRivetBooking(needle, expected, count) {
+  let last = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    last = await rivetRegression('lookup');
+    const bookings = last.body?.bookings || [];
+    if (last.status === 200 && bookings.length >= count && bookingNamed(bookings, needle)) break;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  if (!last || last.status !== 200) {
+    fail('Rivet received the work order', last?.body?.error || `Rivet returned ${last?.status}`);
+  }
+  const bookings = last.body.bookings || [];
+  if (bookings.length < count) {
+    fail('Rivet received the work order', `expected ${count} booking(s), found ${bookings.length}`);
+  }
+  assertJunkBooking(bookingNamed(bookings, needle), `Rivet scored ${needle}`, expected);
+  rivetSeen = bookings.length;
+  console.log(`ok    Rivet scored ${needle} on squatterz`);
+}
 
 try {
   console.log(`Account  ${email}`);
@@ -80,6 +132,10 @@ try {
     fail('portal created and first job visible', await page.locator('body').innerText());
   }
   console.log('ok    portal created and first job is visible');
+  await expectRivetBooking('Mattress', {
+    quantity: 'Whole house / cleanout',
+    items: ['mattress'],
+  }, 1);
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL('**/portal/login');
@@ -123,6 +179,10 @@ try {
   await page.getByText(firstProperty).first().waitFor();
   await page.getByText(secondProperty).first().waitFor();
   console.log('ok    second request shows under its property');
+  await expectRivetBooking('Couch', {
+    quantity: 'A few items (1-5)',
+    items: ['couch'],
+  }, 2);
   console.log('');
   console.log('Passed.');
 } catch (err) {
@@ -133,6 +193,20 @@ try {
   }
 } finally {
   if (created) {
+    try {
+      const removed = await rivetRegression('delete');
+      if (removed.status !== 200) {
+        throw new Error(removed.body?.error || `Rivet cleanup returned ${removed.status}`);
+      }
+      if (rivetSeen && Number(removed.body?.removed) < 1) {
+        throw new Error('Rivet still has the regression booking');
+      }
+      console.log(`ok    removed ${removed.body?.removed || 0} Rivet test booking(s)`);
+    } catch (err) {
+      console.error('FAIL  remove Rivet test bookings');
+      console.error(err?.message || err);
+      process.exitCode = 1;
+    }
     try {
       let result = await deleteSignedInPortal(page);
       if (result.status !== 200) {
